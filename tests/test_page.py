@@ -151,10 +151,10 @@ did("the game tells the unit nothing")
 tap("videoTile"); check("YouTube is not there yet, and cannot be tapped", part("homePage").isVisible() and not part("videoTile").isEnabled()); did("and does nothing")
 
 # ---- the settings ----
-tell(chosen=0b01100); tap("settingsButton"); look("settings"); on = lambda: [part("setting%d" % i).property("on") for i in range(6)]
-check("the switches are as the program says", part("settingsPage").isVisible() and on() == [False, False, True, True, False, False], on())
-for i, to in enumerate((1, 1, 0, 0, 1, 1)): tap("setting%d" % i); did("switch %d asks for the other" % i, (20 + i, to))
-tell(chosen=0b110011); check("and follows", on() == [True, True, False, False, True, True], on())
+tell(chosen=0b01100); tap("settingsButton"); look("settings"); on = lambda: [part("setting%d" % i).property("on") for i in (0, 1, 2, 4, 5)]
+check("the switches are as the program says", part("settingsPage").isVisible() and on() == [False, False, True, False, False] and not part("setting3").isVisible(), on())
+for i, to in ((0, 1), (1, 1), (2, 0), (4, 1), (5, 1)): tap("setting%d" % i); did("switch %d asks for the other" % i, (20 + i, to))
+tell(chosen=0b110011); check("and follows", on() == [True, True, False, True, True], on())
 check("before the first CarPlay there is nothing to tell", "15 seconds" in part("last").property("text")); tell(rate=195, took=28); look("settings, after CarPlay"); check("then it says how it went", "19.5 pictures a second" in part("last").property("text") and "28 ms" in part("last").property("text"))
 tap("settingsBack"); look("home, after CarPlay"); check("the home screen too", part("homePage").isVisible() and part("rateNumber").property("text") == "20")
 # ---- the owner's picture of the car, from a stick ----

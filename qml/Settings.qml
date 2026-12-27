@@ -18,12 +18,13 @@ Item {
                 ["Sharper picture", "1.5 times finer, but heavier. After a change, connect the iPhone again."],
                 ["60 pictures a second", "If the processor keeps up. After a change, connect the iPhone again."],
                 ["Two pictures at once", "Uses two processor cores. From the next CarPlay on."],
-                ["Quickest drawing", "Tries three ways to draw, and keeps the fastest."],
+                ["", ""],                        // gone, but the others keep their bits
                 ["CarPlay first", "Before other programs, but not with three at once. From the next CarPlay on."],
                 ["Three pictures at once", "Needs two at once. From the next CarPlay on. Off if the sound breaks."]
             ]
             Toggle {
                 objectName: "setting" + index
+                visible: modelData[0] !== ""
                 width: parent.width; name: modelData[0]; detail: modelData[1]
                 on: (page.chosen >> index & 1) === 1
                 onTapped: page.asked(index, on ? 0 : 1)

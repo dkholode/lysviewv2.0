@@ -1,7 +1,7 @@
 /* settings.c - what the page lets one choose. The file is a digit for each, in the order of unit.h; what it lacks stays as it is here. */
 #include "unit.h"
 
-volatile int setting[SETTINGS] = { 0, 0, 1, 1, 0, 0 };
+volatile int setting[SETTINGS] = { 0, 0, 1, 0, 0, 0 };
 
 static HANDLE file(DWORD how, DWORD make)
 {
@@ -9,7 +9,7 @@ static HANDLE file(DWORD how, DWORD make)
   wsprintfW(path, L"%ssettings", g_data);
   return CreateFileW(path, how, 0, 0, make, FILE_ATTRIBUTE_NORMAL, 0);
 }
-static void tell(void) { LOG("[settings] sharp %d, 60 a second %d, two at a time %d, quickest drawing %d, first %d, three at a time %d", setting[SET_SHARP], setting[SET_RATE], setting[SET_CORES], setting[SET_DRAWING], setting[SET_FIRST], setting[SET_THIRD]); }
+static void tell(void) { LOG("[settings] sharp %d, 60 a second %d, two at a time %d, first %d, three at a time %d", setting[SET_SHARP], setting[SET_RATE], setting[SET_CORES], setting[SET_FIRST], setting[SET_THIRD]); }
 
 void settings_load(void)
 {

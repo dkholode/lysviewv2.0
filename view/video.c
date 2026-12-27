@@ -398,7 +398,7 @@ int h264_got(const h264_picture *p, unsigned tag, int k)
 
 void h264_out(int got, int whole, unsigned tag)
 {
-  static u32 sum, most, count, first, idle[4];
+  static u32 sum, most, count, first, idle[4], out_at, undrawn, gaps;      /* undrawn: how many a newer one replaced; gaps: ms from when those came out to the newer one, in all */
   u32 n = tag >> 2, t = GetTickCount();
   if (whole > 0 && got < 0) whole = -1;                /* not of the size that was expected */
   if (!(tag & 2)) return;                              /* settings alone: the decoder says that there is no picture in them */
@@ -411,6 +411,8 @@ void h264_out(int got, int whole, unsigned tag)
   const h264_picture *p = &got_now[got];
   lock_in(&lk);
   if (!ready_told) LOG("[video] the first picture has come out, brightness of its middle %u, rows of %d", p->y[p->y_row * (p->h / 2) + p->w / 2], p->y_row);
+  if (next_one.of) { undrawn++; gaps += t - out_at; }
+  out_at = t;
   let_go_of(&next_one);                                /* it was too late for the screen */
   if (wanted) next_one = *p; else let_go_of(&got_now[got]);
   got_now[got].of = 0;
@@ -427,7 +429,7 @@ void h264_out(int got, int whole, unsigned tag)
   }
   u32 took = t - since[n % 8];
   static u32 last;
-  if (t - last > 5000) sum = most = count = 0;         /* CarPlay was away */
+  if (t - last > 5000) sum = most = count = undrawn = gaps = 0;          /* CarPlay was away */
   last = t;
   if (!count) { first = t; for (u32 k = 0; k < 4; k++) idle[k] = idle_ms(k); }
   sum += took; count++;
@@ -438,10 +440,10 @@ void h264_out(int got, int whole, unsigned tag)
       u32 v = idle_ms(k);
       o += (u32)(v == ~0u || idle[k] == ~0u || t == first ? fmt(free + o, (int)(sizeof free - o), " ?") : fmt(free + o, (int)(sizeof free - o), " %u%%", (v - idle[k]) * 100 / (t - first)));
     }
-    LOG("[video] decoding on the processor: 300 pictures in %u ms, %u ms from in to out on average, %u at most; %u had to wait for a free thread, %u ms in all; processors used %x, idle%s",
-        t - first, sum / 300, most, held_up, waited, core_seen, free);
+    LOG("[video] decoding on the processor: 300 pictures in %u ms, %u ms from in to out on average, %u at most; %u had to wait for a free thread, %u ms in all; %u were never drawn, as the next came %u ms later on average; processors used %x, idle%s",
+        t - first, sum / 300, most, held_up, waited, undrawn, undrawn ? gaps / undrawn : 0, core_seen, free);
     video_rate = t > first ? (int)(3000000u / (t - first)) : 0; video_took = (int)(sum / 300);
-    sum = most = count = 0; held_up = waited = core_seen = 0;
+    sum = most = count = undrawn = gaps = 0; held_up = waited = core_seen = 0;
   }
 }
 

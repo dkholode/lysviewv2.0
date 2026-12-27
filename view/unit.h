@@ -33,9 +33,9 @@ extern void *(*copy_fast)(void *, const void *, size_t);    /* the unit's own me
 void touch_stack(int pages);                           /* before a function with large frames runs on a thread */
 
 /* ---- settings.c: what the page lets one choose, kept in data\\settings ---- */
-enum { SET_SHARP, SET_RATE, SET_CORES, SET_DRAWING, SET_FIRST, SET_THIRD, SETTINGS };
+enum { SET_SHARP, SET_RATE, SET_CORES, SET_GONE, SET_FIRST, SET_THIRD, SETTINGS };
 /* SHARP 1: the iPhone draws 1.5 times as fine; RATE 1: 60 pictures a second are asked for, not 30; CORES 1: two pictures are decoded at a time;
- * DRAWING 1: the quickest way to hand a picture to OpenGL is looked for, 0: the plain one; FIRST 1: the picture goes before other programs;
+ * GONE: nothing any more, but it keeps its digit in the file; FIRST 1: the picture goes before other programs;
  * THIRD 1: with CORES, three pictures are decoded at a time. A new one goes to the end: what is kept is in this order */
 extern volatile int setting[SETTINGS];
 void settings_load(void);

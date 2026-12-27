@@ -100,7 +100,6 @@ To have it in the package from the start, put it in `private/car.png` before you
 | Sharper picture | off | The iPhone draws 1122 x 1284 points instead of 748 x 856, at the same size. More than twice the work |
 | 60 pictures a second | off | Asks the iPhone for 60 instead of 30 |
 | Two pictures at once | on | Decodes on two processor cores (IHU 3.0) |
-| Quickest drawing | on | Tries three ways to hand a picture to OpenGL and keeps the quickest |
 | CarPlay first | off | Decodes before other programs get their turn. Has no effect with *Three pictures at once* (IHU 3.0) |
 | Three pictures at once | off | Decodes on a third core too, for heavy maps. Needs *Two pictures at once*. Turn it off if the sound breaks (IHU 3.0). **Has had no effect in a car yet:** the one it was tried in did not say how many cores it has, and then two are used |
 

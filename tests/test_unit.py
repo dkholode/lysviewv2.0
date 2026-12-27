@@ -16,7 +16,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 
 STORIES = ["show", "small", "menu", "jam", "silent", "nothing", "gone", "stale", "other", "closed", "refused", "back", "busy", "chosen", "leave", "own", "faster", "clock", "swipes", "broken", "early", "again", "web", "nosite", "replug", "handed", "nolist"]
-STORIES += [s + "@3.0" for s in STORIES] + ["soft@3.0", "hurt@3.0", "lag@3.0", "late@3.0", "slow", "slow@3.0", "race", "race@3.0", "race2@3.0", "quick", "quick@3.0", "steady@3.0"]              # the same with the other known unit, and its own: no decoder library
+STORIES += [s + "@3.0" for s in STORIES] + ["soft@3.0", "hurt@3.0", "lag@3.0", "late@3.0", "slow", "slow@3.0", "race", "race@3.0", "race2@3.0", "keeps", "keeps@3.0"]              # the same with the other known unit, and its own: no decoder library
 if len(sys.argv) < 2 or sys.argv[1] not in STORIES:
     with ThreadPoolExecutor(min(len(STORIES), os.cpu_count() or 1)) as pool:       # each story is a program of its own
         done = list(pool.map(lambda s: subprocess.run([sys.executable, __file__, s] + sys.argv[1:], text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT), STORIES))
@@ -422,7 +422,6 @@ def on_call(_uc, at, _size, _):
     elif n == "glGetString": r = alloc(400); uc.mem_write(r, b"GL_FIRST " + b"x" * 200 + b" GL_LAST\0")
     elif n == "glActiveTexture": GPU.unit = arg(0) & 3
     elif n == "glBindTexture": GPU.bound[GPU.unit] = arg(1)
-    elif n == "glTexImage2D" and arg(6) == 0x80E1 and GPU.no_bgra: GPU.error = 0x500
     elif n == "glTexImage2D" and not arg(8): GPU.size[GPU.bound[GPU.unit]] = arg(3), arg(4), arg(6)
     elif REAL and n in ("glTexImage2D", "glTexSubImage2D"):
         w, h, form = (arg(3), arg(4), arg(6)) if n == "glTexImage2D" else (arg(4), arg(5), arg(6))
@@ -430,7 +429,7 @@ def on_call(_uc, at, _size, _):
         GPU.planes[plane] = b"".join(all_[y * row:y * row + (374 if plane else 748)] for y in range(h))      # the rows are longer than the picture is wide
         if len(GPU.planes) == 3:
             pairs = bytearray(2 * len(GPU.planes[1])); pairs[::2], pairs[1::2] = GPU.planes[1], GPU.planes[2]
-            shown.append(hashlib.md5(GPU.planes[0] + pairs).hexdigest()); GPU.planes.clear()
+            shown.append(hashlib.md5(GPU.planes[0] + pairs).hexdigest()); GPU.planes.clear(); GPU.lost += GPU.cost
     elif n == "glTexSubImage2D" and not REAL: GPU.fill(arg(4), arg(5), arg(6), arg(8))
     elif n == "glGetError": r, GPU.error = GPU.error, 0
     elif n == "glTexImage2D": drawn[arg(6)] = (arg(3), arg(4), bytes(uc.mem_read(arg(8), 8))); GPU.fill(arg(3), arg(4), arg(6), arg(8))
@@ -454,24 +453,24 @@ def settings(w, h):
 
 
 class GPU:
-    """what is bound, what each texture is of, and how long it takes to fill one. Textures 11 to 19 are brightness and one or two colours of the three ways, 20 is the browser's"""
-    unit, bound, size, of, lost, wrong, error, no_bgra = 0, [0] * 4, {}, {}, 0, [], 0, False
+    """what is bound, what each texture is of, and how long it takes to fill one. Textures 11 to 13 are brightness and one or two colours, 14 is the browser's"""
+    unit, bound, size, of, lost, busy, wrong, error = 0, [0] * 4, {}, {}, 0, 0, [], 0
     planes = {}
-    cost = 0, 0, 0                                    # ms, for each way
+    cost = 0                                          # ms, for each texture; twice that if it is four in one, as in the car
 
     @staticmethod
     def fill(w, h, form, at):
         t = GPU.bound[GPU.unit]
-        if t == 20: return
+        if t == 14: return
         if GPU.size.get(t) != (w, h, form): GPU.wrong.append((t, w, h, form))
         bytes_ = w * h * {0x1909: 1, 0x190A: 2}.get(form, 4)
-        GPU.of[t] = at - (2 * bytes_ if (t - 11) % 3 else 0)                           # where its picture begins: the colour is half as much, after the brightness
-        GPU.lost += GPU.cost[(t - 11) // 3]
+        GPU.of[t] = at - (2 * bytes_ if t > 11 else 0)                           # where its picture begins: the colour is half as much, after the brightness
+        GPU.lost += GPU.cost * (1 if form in (0x1909, 0x190A) else 2)
 
     @staticmethod
     def draw():
         a, b = GPU.bound[:2]
-        if a != 20 and (b != a + 1 or GPU.of.get(a) is None or GPU.of[a] != GPU.of.get(b)): GPU.wrong.append(("of two pictures", a, b))
+        if a != 14 and (b != a + 1 or GPU.of.get(a) is None or GPU.of[a] != GPU.of.get(b)): GPU.wrong.append(("of two pictures", a, b))
 
 
 REAL, shown = STORY in ("soft", "hurt", "lag"), []         # a real video, decoded by the program itself
@@ -733,11 +732,11 @@ def advance(ms):
                 then, t.on, t.then = t.then, None, None
                 run(t, then() if then else None); ran = True
         for i, t in list(timers.items()):
-            if t[1] <= now: t[1] = now + t[0]; w32(SCRATCH + 128, i); call(u32(u32(t[2]) + 24), t[2], SCRATCH + 128)
-        if updates: updates = 0; emit("afterRendering()"); emit("frameSwapped()"); now += GPU.lost; GPU.lost = 0
+            if t[1] <= now and now >= GPU.busy: t[1] = now + t[0]; w32(SCRATCH + 128, i); call(u32(u32(t[2]) + 24), t[2], SCRATCH + 128)
+        if updates and now >= GPU.busy: updates = 0; emit("afterRendering()"); emit("frameSwapped()"); GPU.busy, GPU.lost = now + GPU.lost, 0      # Qt's one thread is held up by a drawing, the others go on
         if ran and any(t.wake <= now or (t.on and t.on()) for t in threads) or born or pending: continue
         if now >= end: return
-        soon = [end] + [t.wake for t in threads if t.wake > now] + [t[1] for t in timers.values() if t[1] > now] + [x[0] for x in soon_done]
+        soon = [end] + [t.wake for t in threads if t.wake > now] + [t for t in [GPU.busy] + [t[1] for t in timers.values()] if t > now] + [x[0] for x in soon_done]
         soon += [Decoder.ready] * (Decoder.ready > now)
         now = max(now + .01, min(soon))
 
@@ -809,7 +808,7 @@ def show():
     check("the unit's player gets none of the large pictures, and goes on waiting", Car.played == 0 and Car.player == "waits" and Car.lost == 0, (Car.played, Car.player, Car.lost))
     n = len(Decoder.given)
     check("every picture reaches the decoder, whole and in order, also over the end of the ring", n > 550 and Decoder.given == Car.sent[:n] and len(Car.sent) - n < 4, (n, len(Car.sent)))
-    check("30 a second on the screen, in whole blocks for the decoder", drawn["n"] > 550 and Decoder.ports[1][12:14] == [752, 864] and GPU.size[11][:2] == (748, 856) and GPU.size[14][:2] == (187, 856) and GPU.size[15][:2] == (187, 428), (drawn["n"], Decoder.ports[1]))
+    check("30 a second on the screen, in whole blocks for the decoder", drawn["n"] > 550 and Decoder.ports[1][12:14] == [752, 864] and GPU.size[11][:2] == (748, 856) and GPU.size[12][:2] == (374, 428), (drawn["n"], Decoder.ports[1]))
     area = (10, 56, 748, 856)
     check("touches are taken where the picture is", struct.unpack_from("<4I", Car.mem, Car.INPUT + 0xC) == area == struct.unpack_from("<4I", Car.mem, Car.THREAD + 0xF0))
     Car.touch(5, (110, 156), (110, 156)); advance(3); press(3, 1); advance(300)
@@ -849,10 +848,12 @@ def hurt():
 
 
 def lag():
-    connected(); live(); advance(20000)
+    GPU.cost = 65; connected(); live(); advance(20000)
     asked = len(Car.asked_phone)
     check("the processor is too slow: it begins anew each time, and is not given up", props["live"] in (1, 2) and 1 < asked < 6 and len(shown) > 240, (asked, len(shown), props))
     check("the log says how much of each processor is left", "idle 19% 39% 60% 80%" in the_log(), re.findall("processors used.*", the_log()))
+    n = [tuple(map(int, x)) for x in re.findall(r"(\d+) were never drawn, as the next came (\d+) ms later", the_log())]
+    check("and how many pictures a newer one replaced before they were drawn", n and 20 < n[0][0] < 120 and 0 < n[0][1] <= 65, (n, len(shown)))
     check("what is left of the old stream is not taken for the new one", "the stream has ended" not in the_log())
 
 
@@ -890,21 +891,16 @@ def race2():
     Car.menu(Car.OTHER); check("after it the picture comes", until(lambda: props["live"] == 2, 6000), props)
 
 
-def ways(best, turns):
-    connected(); live(); advance(20000)
+def keeps():
+    GPU.cost = 15                                      # 30 ms for a picture, as the car measured
+    connected(); live(); advance(1000)
+    n, at = len(Decoder.given), drawn["n"]; advance(10000)
+    n, at = len(Decoder.given) - n, drawn["n"] - at
+    check("a picture takes a little less to draw than the phone takes to send one: as good as all are drawn", n > 290 and at > n * .95, (n, at))
     lines = [x for x in the_log().splitlines() if "[screen]" in x]
-    check("each way of handing a picture over was measured, as often as the others", len([x for x in lines if ", %d pictures: " % (19 * (18 // turns - 1)) in x]) == turns, lines)
+    check("the log says how long that takes", any(re.search(r"200 pictures: 0 us to ask, 30000 us to hand over, 30000 us in all until shown, 30 ms at most; 200 took", x) for x in lines), lines)
     check("what the unit's OpenGL can do is in the log, to its end", any("can: GL_FIRST" in x for x in lines) and any(x.endswith("GL_LAST") for x in lines), lines)
-    check("the quickest is kept: " + best, any("from now on: " + best in x for x in lines), lines)
-    check("brightness and colour are always of the same picture", not GPU.wrong and GPU.of, GPU.wrong[:5])
-
-
-def quick():
-    GPU.cost = 12, 5, 3; ways("four in one, BGRA", 3)
-
-
-def steady():
-    GPU.cost, GPU.no_bgra = (3, 5, 0), True; ways("a point each", 2)
+    check("brightness and colour are always of the same picture", not GPU.wrong and set(GPU.of) == {11, 12}, (GPU.wrong[:5], set(GPU.of)))
 
 
 def small():
@@ -922,8 +918,8 @@ def small():
 
 def chosen():
     kept = lambda: open(real(HOME + "data\\settings")).read()
-    connected(); check("what is chosen is told to the page", props["chosen"] == 0b01100, props)
-    press(20, 1); advance(500); check("three points for two: kept, and for the next connection of the iPhone", until(lambda: told() == (1122, 1284, 134, 153), 2000) and kept() == "101100" and picture_size() == Car.OURS and props["chosen"] == 0b01101, (told(), kept(), props))
+    connected(); check("what is chosen is told to the page", props["chosen"] == 0b00100, props)
+    press(20, 1); advance(500); check("three points for two: kept, and for the next connection of the iPhone", until(lambda: told() == (1122, 1284, 134, 153), 2000) and kept() == "101000" and picture_size() == Car.OURS and props["chosen"] == 0b00101, (told(), kept(), props))
     Car.put(Car.CLIENT + 0x160, *Car.UNIT); live(); advance(1000)      # as when the app was closed and opened again
     check("an iPhone that is connected keeps the size it has, whatever is chosen", picture_size() == Car.OURS and told() == (1122, 1284, 134, 153), (picture_size(), told()))
     press(2, 0); advance(500); Car.unplug(); advance(1500); Car.connect()
@@ -931,9 +927,8 @@ def chosen():
     live(); advance(1500)
     check("its picture is drawn smaller, over the same place", drawn["at"] == place_of(10, 56, 748, 856) and Decoder.ports[1][12:14] == [1136, 1296] and GPU.size[11][1] == 1284 and 1122 <= GPU.size[11][0] <= 1152, (drawn, Decoder.ports, GPU.size))
     check("and touches are taken there", struct.unpack_from("<4I", Car.mem, Car.INPUT + 0xC) == (10, 56, 748, 856))
-    press(20, 0); press(21, 1); check("back, and 60 a second", until(lambda: told() == Car.OURS[:4], 2000) and kept() == "011100" and picture_size()[0] == 1122, (told(), kept(), picture_size()))
+    press(20, 0); press(21, 1); check("back, and 60 a second", until(lambda: told() == Car.OURS[:4], 2000) and kept() == "011000" and picture_size()[0] == 1122, (told(), kept(), picture_size()))
     press(2, 0); Car.unplug(); advance(1500); check("without an iPhone the settings follow", picture_size() == Car.OURS[:5] + (60,), picture_size())
-    press(23, 0); Car.connect(); advance(1500); GPU.of.clear(); live(); advance(1500); check("the plain way only", set(GPU.of) == {11, 12} and kept() == "011000", (GPU.of, kept()))
 
 
 def menu():
